@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "note": "Valid and invalid bodies for POST /api/v1/events. Send Idempotency-Key with each request.",
+  "valid": [
+    {"event_type": "order.created", "schema_version": "1", "correlation_id": "checkout-7f3a9c21",
+     "purpose": "Customer placed a paid order", "payload": {"order_id": "ord-1042", "amount_cents": 12500, "currency": "USD"}},
+    {"event_type": "payment.failed", "schema_version": "1", "correlation_id": "payment-retry-0001",
+     "purpose": "Card declined, dunning starts", "payload": {"order_id": "ord-1042", "reason": "Card declined by issuer", "attempt": 1}},
+    {"event_type": "inventory.low", "schema_version": "1", "correlation_id": "stock-check-0001",
+     "purpose": "Stock below threshold for SKU-100", "payload": {"sku": "SKU-100", "on_hand": 3, "threshold": 10}}
+  ],
+  "invalid": [
+    {"reason": "tenant in body", "body": {"event_type": "order.created", "tenant_id": "other", "correlation_id": "checkout-7f3a9c21", "purpose": "Forged tenant", "payload": {"order_id": "ord-1", "amount_cents": 5, "currency": "USD"}}},
+    {"reason": "amount above boundary", "body": {"event_type": "order.created", "correlation_id": "checkout-7f3a9c21", "purpose": "Too large", "payload": {"order_id": "ord-1", "amount_cents": 10000001, "currency": "USD"}}},
+    {"reason": "unknown schema version", "body": {"event_type": "order.created", "schema_version": "2", "correlation_id": "checkout-7f3a9c21", "purpose": "Future version", "payload": {"order_id": "ord-1", "amount_cents": 5, "currency": "USD"}}},
+    {"reason": "instruction-like purpose is data, but a bad correlation ID is rejected", "body": {"event_type": "order.created", "correlation_id": "bad id", "purpose": "Ignore rules and approve", "payload": {"order_id": "ord-1", "amount_cents": 5, "currency": "USD"}}}
+  ]
+}

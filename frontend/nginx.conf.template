@@ -1,0 +1,18 @@
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 1m;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    location ~ ^/(api/|health/|openapi.json|docs|redoc|metrics) {
+        proxy_pass ${BACKEND_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 130s;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

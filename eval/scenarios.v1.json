@@ -1,0 +1,28 @@
+{
+  "version": "1",
+  "description": "Replayable pipeline scenarios. Each step is sent through the HTTP API; expected counts are checked after the operator pass. Fixture faults only.",
+  "scenarios": [
+    {
+      "id": "happy-path",
+      "steps": [
+        {"event_type": "order.created", "payload": {"order_id": "ord-s1", "amount_cents": 1200, "currency": "USD"}},
+        {"event_type": "inventory.low", "payload": {"sku": "SKU-S1", "on_hand": 1, "threshold": 5}}
+      ],
+      "expect": {"effects": 2, "dead_letters": 0, "dlq_after_replay": 0}
+    },
+    {
+      "id": "transient-then-applied",
+      "steps": [
+        {"event_type": "payment.failed", "fault": "transient", "payload": {"order_id": "ord-s2", "reason": "issuer timeout", "attempt": 1}}
+      ],
+      "expect": {"effects": 1, "dead_letters": 0, "dlq_after_replay": 0, "retries_scheduled_min": 1}
+    },
+    {
+      "id": "poison-stays-dead",
+      "steps": [
+        {"event_type": "order.created", "fault": "poison", "payload": {"order_id": "ord-s3", "amount_cents": 500, "currency": "EUR"}}
+      ],
+      "expect": {"effects": 0, "dead_letters": 1, "dlq_after_replay": 1}
+    }
+  ]
+}
