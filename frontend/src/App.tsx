@@ -8,6 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import Flow from "./Flow";
 import Knowledge from "./Knowledge";
 import Quiz from "./Quiz";
+import BookLink from "./BookLink";
 import {
   canEmit, canOperate, defaultPayload, describeTick, dlqReasonLabel, EVENT_TYPES, FAULTS, formatTime,
   messageTone, outcomeLabel, validateEmit,
@@ -17,7 +18,7 @@ import type {
   ReplayResult, Role, Session, TickResult,
 } from "./types";
 
-const KNOWLEDGE_PAGES = ["About this Project", "Code Explained", "Tools & Frameworks", "Term Glossary", "API Explorer"];
+const KNOWLEDGE_PAGES = ["About this Project", "From the Book", "Code Explained", "Tools & Frameworks", "Term Glossary", "API Explorer"];
 const message = (failure: unknown, fallback: string) => (failure instanceof Error ? failure.message : fallback);
 const POLL_MS = 1200;
 
@@ -306,6 +307,7 @@ export default function App() {
         </section>}
 
         {KNOWLEDGE_PAGES.includes(page) && page !== "API Explorer" && <Knowledge page={page} module={module} setModule={setModule} source={source} sourcePath={sourcePath} />}
+        {page === "From the Book" && <BookLink />}
         {page === "Check My Understanding" && <Quiz />}
         <footer><span>P24 / Event-Driven Agent Integration</span><span>Learning project. Fixture mode by default. Live Azure not verified.</span></footer>
       </main>
