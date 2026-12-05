@@ -1,0 +1,44 @@
+# Managed by projects/scripts/sync_project_ci.py; standalone at runtime.
+name: Compose CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUN_BROWSER: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: env.RUN_BROWSER == 'true'
+        with:
+          node-version: "22"
+      - name: Install browser test dependencies
+        if: env.RUN_BROWSER == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          node node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: Build, test and smoke-check the fixture stack
+        run: python3 .github/scripts/compose_ci.py --project-id p24 --api-prefix "" 
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-ci-p24
+          path: ci-artifacts/
+          if-no-files-found: error
+          retention-days: 14
