@@ -4,10 +4,10 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = resolve(here, "..", "..", "docs", "screenshots");
+const out = process.env.P24_SCREENSHOT_DIR || resolve(here, "..", "..", "docs", "screenshots");
 const base = process.env.P24_BASE_URL || "http://127.0.0.1:5224";
 const producerKey = process.env.P24_PRODUCER_KEY;
 const operatorKey = process.env.P24_OPERATOR_KEY;
@@ -17,7 +17,6 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const shots = [];
 const shoot = async (page, name) => {
-  await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(out, name), fullPage: false });
   shots.push(name);
 };
@@ -25,16 +24,38 @@ const connect = async (page, key) => {
   await page.goto(base);
   await page.getByLabel("API key").fill(key);
   await page.getByRole("button", { name: "Connect" }).click();
-  await page.getByRole("img", { name: /Event flow/ }).waitFor();
+  await expect(page.getByLabel("API key")).toHaveCount(0);
+  if (key === operatorKey) {
+    await expect(page.getByRole("heading", { name: "Dead Letters", exact: true })).toBeVisible();
+  } else {
+    await page.getByRole("img", { name: /Event flow/ }).waitFor();
+  }
 };
 const go = async (page, label) => {
   await page.locator(".nav-item", { hasText: label }).first().click();
-  await page.waitForTimeout(300);
 };
 
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   const page = await context.newPage();
+  const emit = async () => {
+    const pending = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/events");
+    await page.getByRole("button", { name: "Emit event" }).click();
+    const response = await pending;
+    expect(response.status()).toBe(202);
+    const event = await response.json();
+    await expect(page.getByRole("status").filter({ hasText: event.event_id.slice(0, 8) }))
+      .toContainText("written to the outbox");
+    return event;
+  };
+  const read = async (path) => {
+    const response = await context.request.get(`${base}/api/v1/${path}`, {
+      headers: { "X-API-Key": operatorKey },
+    });
+    if (!response.ok()) throw new Error(`Pipeline evidence request failed: HTTP ${response.status()}`);
+    return response.json();
+  };
 
   await page.goto(base);
   await shoot(page, "01-connect.png");
@@ -51,30 +72,48 @@ try {
     await page.getByLabel("Event type").selectOption(sample.type);
     await page.getByLabel("Purpose").fill(sample.purpose);
     await page.getByLabel("Correlation ID").fill(sample.corr);
-    await page.getByRole("button", { name: "Emit event" }).click();
-    await page.getByRole("status").filter({ hasText: "written to the outbox" }).waitFor();
+    await emit();
   }
   await page.getByLabel("Event type").selectOption("order.created");
   await page.getByLabel("Purpose").fill("Transient outage, retried with backoff");
   await page.getByLabel("Correlation ID").fill("fault-transient-01");
   await page.getByLabel("Fault injection").selectOption("transient");
-  await page.getByRole("button", { name: "Emit event" }).click();
+  const transient = await emit();
   await page.getByLabel("Fault injection").selectOption("poison");
   await page.getByLabel("Purpose").fill("Poison payload, must reach the DLQ");
   await page.getByLabel("Correlation ID").fill("fault-poison-0001");
-  await page.getByRole("button", { name: "Emit event" }).click();
-  await page.waitForTimeout(3500); // background pass runs each second; the retry is due after 1s
+  const poison = await emit();
+  await expect.poll(async () => {
+    const [effects, dead, deliveries] = await Promise.all([
+      read("effects?limit=20"), read("dlq"), read("delivery-log?limit=40"),
+    ]);
+    return {
+      applied: effects.some((row) => row.event_id === transient.event_id),
+      retried: deliveries.some((row) => row.event_id === transient.event_id && row.attempt >= 2),
+      dead: dead.some((row) => row.event_id === poison.event_id && row.state === "dead"),
+    };
+  }, { timeout: 30000 }).toEqual({ applied: true, retried: true, dead: true });
+  await expect(page.locator(".stat-card").filter({ hasText: "DEAD LETTERS" }).locator("strong")).not.toHaveText("00");
   await shoot(page, "02-event-flow.png");
   await page.getByRole("button", { name: "Disconnect" }).click();
 
   // Operator: inspect and replay dead letters.
   await connect(page, operatorKey);
   await go(page, "Dead Letters");
+  const poisonCard = page.locator(".hit-card").filter({ hasText: poison.event_id.slice(0, 8) });
+  await expect(poisonCard).toBeVisible();
   await shoot(page, "03-dead-letters.png");
+  await poisonCard.getByRole("button", { name: "Replay this message" }).click();
+  await expect(page.getByRole("status")).toContainText("Replayed 1 message");
   await go(page, "Delivery Log");
   await shoot(page, "04-delivery-log.png");
   await go(page, "Event Flow");
+  const pendingTick = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/pipeline/tick");
   await page.getByRole("button", { name: "Run one pass now" }).click();
+  expect((await pendingTick).ok()).toBe(true);
+  await expect(page.locator(".muted[role='status']")).toBeVisible();
+  await expect(page.locator(".muted[role='status']")).not.toContainText("No pass has run yet");
   await shoot(page, "05-operator-tick.png");
   await page.getByRole("button", { name: "Disconnect" }).click();
 
@@ -83,13 +122,14 @@ try {
   await go(page, "About this Project");
   await shoot(page, "06-kb-about.png");
   await go(page, "Code Explained");
+  await expect(page.locator(".source-code")).toContainText("def ");
   await shoot(page, "07-kb-code-explained.png");
   await go(page, "Tools & Frameworks");
   await shoot(page, "08-kb-tools.png");
   await go(page, "Term Glossary");
   await shoot(page, "09-kb-glossary.png");
   await go(page, "API Explorer");
-  await page.waitForTimeout(800);
+  await expect(page.locator(".api-row").first()).toBeVisible();
   await shoot(page, "10-kb-api-explorer.png");
   await go(page, "Check My Understanding");
   await shoot(page, "11-check-my-understanding.png");
@@ -100,6 +140,7 @@ try {
   const phone = await mobile.newPage();
   await connect(phone, producerKey);
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
   await shoot(phone, "12-mobile-event-flow.png");
   console.log(JSON.stringify({ phoneHorizontalOverflowPx: overflow }));
   await mobile.close();

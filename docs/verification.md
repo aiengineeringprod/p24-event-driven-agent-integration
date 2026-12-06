@@ -1,5 +1,43 @@
 # Verification
 
+## Current fixture container release (2026-12-06)
+
+[Source-matched report](../../../quality/ci-checks/p24-browser-release/results.json):
+**97 backend / 16 frontend / 2 browser tests passed, zero skipped**.
+Compose configuration, runtime/test image builds, readiness, OpenAPI/Swagger,
+browser scenarios and cleanup passed. Twelve fresh README-linked screenshots
+are persisted in `docs/screenshots/`.
+
+The test image installs the declared Azure extra: all sixteen fake-SDK adapter
+tests run instead of skipping. The OS-level consumer crash/restart test also runs.
+A component regression covers the repaired Knowledge Base icon mapping.
+CI exports the learning-lab producer credential alongside its operator credential.
+
+The existing screenshot harness is a required suite hook. It checks the documented
+HTTP 202 emit response, verifies that its own transient event is retried and applied
+and its own poison event reaches the DLQ, exercises per-message operator replay
+and a manual pipeline pass, loads live code/API views and enforces at most 1px
+mobile overflow. The two browser tests check bottom-menu order and grade seven
+answers using the quiz score rather than the retained event notice.
+The harness is not counted as an additional test.
+
+Failed-attempt reports/logs are retained. They exposed missing SDK dependencies
+and screenshot/test assumptions about response status, operator landing page,
+status selectors and the mobile-hidden sidebar. All owned stacks and volumes
+were removed; existing databases were untouched.
+
+Repeat from this project:
+
+```bash
+python3 .github/scripts/compose_ci.py --project-id p24 --browser
+```
+
+This is an isolated working-tree PostgreSQL-broker fixture run, not hosted Actions,
+clean-checkout reproduction, live Azure Service Bus or independent acceptance.
+Historical native measurements below were not rerun.
+
+## Historical native verification
+
 Environment: macOS (Darwin 27.2), Python 3.14, Node 26, PostgreSQL 17.11 (Homebrew, TCP 127.0.0.1:55448, project
 databases `p24` and `p24_test`). Docker: `docker info` did not respond. It was not restarted, so Compose was not run.
 

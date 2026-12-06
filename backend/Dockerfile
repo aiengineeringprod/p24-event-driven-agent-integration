@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir .
 FROM base AS test
 COPY tests ./tests
 COPY --from=eval_src . /eval
-RUN pip install --no-cache-dir '.[test]'
+RUN pip install --no-cache-dir '.[test,azure]'
 CMD ["pytest", "-q"]
 
 FROM base AS runtime
